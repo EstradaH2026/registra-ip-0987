@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { generarCertificado } from '../utils/generarCertificado';
 
 export default function DetalleObra({ obra, onCerrar }) {
   const [descargando, setDescargando] = useState(false);
+  const navigate = useNavigate();
 
   if (!obra) return null;
 
@@ -30,6 +32,11 @@ export default function DetalleObra({ obra, onCerrar }) {
     }
   }
 
+  function handleCompararSimilitud() {
+    if (onCerrar) onCerrar();
+    navigate(`/comparador/${encodeURIComponent(obra.folio)}`);
+  }
+
   return (
     <article className="detalle-obra-card">
       <h3>Detalle de la obra registrada</h3>
@@ -40,7 +47,10 @@ export default function DetalleObra({ obra, onCerrar }) {
       <p><strong>Descripción:</strong> {obra.descripcion || 'Sin descripción'}</p>
       <p><strong>Registrado por:</strong> {registradoPor}</p>
 
-      <div className="detalle-obra-actions" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+      <div
+        className="detalle-obra-actions"
+        style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '1rem' }}
+      >
         <button
           type="button"
           className="btn-primary"
@@ -49,6 +59,15 @@ export default function DetalleObra({ obra, onCerrar }) {
           style={{ minHeight: '44px' }}
         >
           {descargando ? 'Generando PDF...' : 'Descargar certificado'}
+        </button>
+
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={handleCompararSimilitud}
+          style={{ minHeight: '44px', background: '#4A066A', color: '#fff' }}
+        >
+          Comparar similitud
         </button>
 
         {onCerrar && (

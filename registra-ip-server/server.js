@@ -13,11 +13,13 @@ app.use(express.urlencoded({ extended: true }));
 
 const uploadsDir = path.join(__dirname, 'uploads');
 const obrasDir = path.join(__dirname, 'data', 'obras');
+const casosDir = path.join(__dirname, 'data', 'casos');
 
 app.use('/uploads', express.static(uploadsDir));
 
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 if (!fs.existsSync(obrasDir)) fs.mkdirSync(obrasDir, { recursive: true });
+if (!fs.existsSync(casosDir)) fs.mkdirSync(casosDir, { recursive: true });
 
 function obtenerSiguienteFolio() {
   const archivos = fs.readdirSync(obrasDir).filter((f) => f.endsWith('.json'));
@@ -34,6 +36,21 @@ function obtenerSiguienteFolio() {
 
 let contadorFolio = obtenerSiguienteFolio();
 
+function obtenerSiguienteFolioCaso() {
+  const archivos = fs.readdirSync(casosDir).filter((f) => f.endsWith('.json'));
+  let maxNum = 0;
+  for (const file of archivos) {
+    const match = file.match(/^CASO-0987-(\d+)\.json$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (n > maxNum) maxNum = n;
+    }
+  }
+  return maxNum + 1;
+}
+
+let contadorCaso = obtenerSiguienteFolioCaso();
+
 function leerTodasLasObras() {
   const archivos = fs.readdirSync(obrasDir);
   return archivos
@@ -44,13 +61,29 @@ function leerTodasLasObras() {
     });
 }
 
-/**
- * SIMULACIÓN EDUCATIVA:
- * Este cálculo de similitud es una aproximación didáctica basada en coincidencia
- * léxica (palabras clave en común entre título y descripción sobre el total de
- * palabras únicas). NO es un algoritmo profesional ni forense de detección de
- * plagio o similitud semántica.
- */
+function leerTodosLosCasos() {
+  const archivos = fs.readdirSync(casosDir);
+  return archivos
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => {
+      const contenido = fs.readFileSync(path.join(casosDir, file), 'utf8');
+      return JSON.parse(contenido);
+    })
+    .sort((a, b) => new Date(b.fechaReporte || 0) - new Date(a.fechaReporte || 0));
+}
+
+const ESTADOS_VALIDOS = ['Reportado', 'En revisión', 'Resuelto'];
+
+function esTransicionValida(estadoActual, nuevoEstado) {
+  if (!ESTADOS_VALIDOS.includes(estadoActual) || !ESTADOS_VALIDOS.includes(nuevoEstado)) {
+    return false;
+  }
+  if (estadoActual === nuevoEstado) return true;
+  if (estadoActual === 'Reportado' && nuevoEstado === 'En revisión') return true;
+  if (estadoActual === 'En revisión' && nuevoEstado === 'Resuelto') return true;
+  return false;
+}
+
 function normalizarPalabras(texto = '') {
   const limpias = String(texto)
     .toLowerCase()
@@ -187,6 +220,105 @@ app.get('/obras/:folio/similares', (req, res) => {
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Error al calcular las obras similares.' });
+  }
+});
+
+// --- PRÁCTICA 7: EXPEDIENTE DE CASOS DE PLAGIO ---
+app.get('/casos', (req, res) => {
+  try {
+    const casos = leerTodosLosCasos();
+    res.json(casos);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al obtener los casos de plagio.' });
+  }
+});
+
+app.post('/casos', (req, res) => {
+  try {
+    const { folioObraOriginal, folioObraSospechosa, porcentajeSimilitud } = req.body;
+
+    if (!folioObraOriginal || !folioObraSospechosa || porcentajeSimilitud === undefined) {
+      return res.status(400).json({
+        error: 'Faltan datos obligatorios: folioObraOriginal, folioObraSospechosa y porcentajeSimilitud.',
+      });
+    }
+
+    const porcentajeNum = Number(porcentajeSimilitud);
+    if (Number.isNaN(porcentajeNum) || porcentajeNum < 0 || porcentajeNum > 100) {
+      return res.status(400).json({
+        error: 'El porcentajeSimilitud debe ser un número válido entre 0 y 100.',
+      });
+    }
+
+    const numeroSecuencial = String(contadorCaso++).padStart(4, '0');
+    const folio = `CASO-0987-${numeroSecuencial}`;
+    const ahora = new Date().toISOString();
+
+    const nuevoCaso = {
+      folio,
+      folioObraOriginal: String(folioObraOriginal).trim(),
+      folioObraSospechosa: String(folioObraSospechosa).trim(),
+      porcentajeSimilitud: porcentajeNum,
+      estado: 'Reportado',
+      fechaReporte: ahora,
+      fechaCambioEstado: ahora,
+    };
+
+    const rutaJson = path.join(casosDir, `${folio}.json`);
+    fs.writeFileSync(rutaJson, JSON.stringify(nuevoCaso, null, 2));
+
+    res.status(201).json({
+      mensaje: 'Caso de plagio registrado exitosamente',
+      caso: nuevoCaso,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al crear el caso de plagio.' });
+  }
+});
+
+app.patch('/casos/:folio/estado', (req, res) => {
+  try {
+    const { folio } = req.params;
+    const { estado: nuevoEstado } = req.body;
+
+    if (!ESTADOS_VALIDOS.includes(nuevoEstado)) {
+      return res.status(400).json({
+        error: `Estado inválido. Estados permitidos: ${ESTADOS_VALIDOS.join(', ')}.`,
+      });
+    }
+
+    const rutaJson = path.join(casosDir, `${folio}.json`);
+    if (!fs.existsSync(rutaJson)) {
+      return res.status(404).json({ error: `No se encontró el caso ${folio}.` });
+    }
+
+    const casoActual = JSON.parse(fs.readFileSync(rutaJson, 'utf8'));
+    const estadoActual = casoActual.estado || 'Reportado';
+
+    if (!esTransicionValida(estadoActual, nuevoEstado)) {
+      return res.status(400).json({
+        error: `Transición inválida: no se puede pasar de "${estadoActual}" a "${nuevoEstado}". Debe seguir el orden Reportado -> En revisión -> Resuelto.`,
+      });
+    }
+
+    const casoActualizado = {
+      ...casoActual,
+      estado: nuevoEstado,
+      fechaCambioEstado:
+        estadoActual !== nuevoEstado ? new Date().toISOString() : casoActual.fechaCambioEstado || casoActual.fechaReporte,
+    };
+
+    fs.writeFileSync(rutaJson, JSON.stringify(casoActualizado, null, 2));
+
+    res.json({
+      mensaje: 'Estado del caso actualizado',
+      caso: casoActualizado,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al actualizar el estado del caso.' });
   }
 });
 

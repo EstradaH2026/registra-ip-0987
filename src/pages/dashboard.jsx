@@ -1,64 +1,68 @@
-import { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
-import RegistrarObra from '../pages/RegistrarObra'
-import DetalleObra from '../components/DetalleObra'
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import RegistrarObra from '../pages/RegistrarObra';
+import DetalleObra from '../components/DetalleObra';
 
-const API_URL = 'http://localhost:4000'
-const STORAGE_KEY_OBRAS = 'registraIpObras'
+const API_URL = 'http://localhost:4000';
+const STORAGE_KEY_OBRAS = 'registraIpObras';
 
 function leerObrasLocales() {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_OBRAS) || '[]')
-    return Array.isArray(raw) ? raw : []
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY_OBRAS) || '[]');
+    return Array.isArray(raw) ? raw : [];
   } catch {
-    return []
+    return [];
   }
 }
 
 export default function Dashboard() {
-  const [usuario, setUsuario] = useState({ nombre: '', correo: '', tipoCreador: '' })
-  const [obras, setObras] = useState([])
-  const [obraSeleccionada, setObraSeleccionada] = useState(null)
-  const navigate = useNavigate()
+  const [usuario, setUsuario] = useState({ nombre: '', correo: '', tipoCreador: '' });
+  const [obras, setObras] = useState([]);
+  const [obraSeleccionada, setObraSeleccionada] = useState(null);
+  const navigate = useNavigate();
 
   const cargarObras = useCallback(async () => {
-    const locales = leerObrasLocales()
+    const locales = leerObrasLocales();
 
     try {
-      const resp = await fetch(`${API_URL}/obras`)
+      const resp = await fetch(`${API_URL}/obras`);
       if (resp.ok) {
-        const data = await resp.json()
-        const remotas = Array.isArray(data) ? data : []
-        const combinadas = [...remotas]
+        const data = await resp.json();
+        const remotas = Array.isArray(data) ? data : [];
+        const combinadas = [...remotas];
 
         for (const local of locales) {
           if (!combinadas.some((item) => item.folio === local.folio)) {
-            combinadas.push(local)
+            combinadas.push(local);
           }
         }
 
-        setObras(combinadas)
-        return
+        setObras(combinadas);
+        return;
       }
     } catch {
       // Sin servidor en :4000: usar registros locales
     }
 
-    setObras(locales)
-  }, [])
+    setObras(locales);
+  }, []);
 
   useEffect(() => {
-    const datosGuardados = localStorage.getItem('registraInUsuario')
+    const datosGuardados = localStorage.getItem('registraInUsuario');
     if (datosGuardados) {
-      setUsuario(JSON.parse(datosGuardados))
+      try {
+        setUsuario(JSON.parse(datosGuardados));
+      } catch {
+        setUsuario({ nombre: '', correo: '', tipoCreador: '' });
+      }
     }
-    cargarObras()
-  }, [cargarObras])
+    cargarObras();
+  }, [cargarObras]);
 
   const handleCerrarSesion = () => {
-    localStorage.removeItem('registraInUsuario')
-    navigate('/')
-  }
+    localStorage.removeItem('registraInUsuario');
+    navigate('/');
+  };
 
   return (
     <div style={{ maxWidth: '850px', margin: '0 auto' }}>
@@ -80,20 +84,30 @@ export default function Dashboard() {
           }}
         >
           <h2>Panel Principal (Dashboard)</h2>
-          <button
-            onClick={handleCerrarSesion}
-            style={{
-              backgroundColor: '#e53e3e',
-              color: '#fff',
-              padding: '0.6rem 1.2rem',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: 'pointer',
-              fontWeight: 'bold',
-            }}
-          >
-            Cerrar Sesión
-          </button>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => navigate('/galeria')}
+            >
+              Ir a Galería
+            </button>
+            <button
+              type="button"
+              onClick={handleCerrarSesion}
+              style={{
+                backgroundColor: '#e53e3e',
+                color: '#fff',
+                padding: '0.6rem 1.2rem',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer',
+                fontWeight: 'bold',
+              }}
+            >
+              Cerrar Sesión
+            </button>
+          </div>
         </div>
 
         <div
@@ -102,7 +116,7 @@ export default function Dashboard() {
             padding: '1rem',
             background: '#F9F5FC',
             borderRadius: '6px',
-            borderLeft: '4px solid var(--primary)',
+            borderLeft: '4px solid var(--primary, #4A066A)',
           }}
         >
           <p style={{ fontSize: '1.2rem', fontWeight: 'bold', margin: '0 0 0.5rem 0' }}>
@@ -117,10 +131,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Wizard de registro de nueva obra */}
       <RegistrarObra onObraRegistrada={() => cargarObras()} />
 
-      {/* Listado de obras registradas y vista de detalle */}
       <section
         style={{
           marginTop: '1.5rem',
@@ -130,7 +142,7 @@ export default function Dashboard() {
           boxShadow: '0 4px 6px rgba(0,0,0,0.08)',
         }}
       >
-        <h2 style={{ color: 'var(--primary)', marginBottom: '1rem' }}>
+        <h2 style={{ color: 'var(--primary, #4A066A)', marginBottom: '1rem' }}>
           Mis Obras Registradas ({obras.length})
         </h2>
 
@@ -139,7 +151,7 @@ export default function Dashboard() {
             Aún no hay obras registradas. Completa el formulario de arriba para registrar la primera.
           </p>
         ) : (
-          <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             {obras.map((obra, idx) => (
               <li
                 key={obra.folio || idx}
@@ -181,5 +193,5 @@ export default function Dashboard() {
         )}
       </section>
     </div>
-  )
+  );
 }

@@ -1,26 +1,45 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom';
 import RegistrarObra from './pages/RegistrarObra';
+import Dashboard from './pages/dashboard';
+import Galeria from './pages/Galeria';
 
 function App() {
   return (
     <Router>
       <div style={{ fontFamily: 'Arial, sans-serif', minHeight: '100vh', background: '#f8f9fa' }}>
-        {/* Barra de navegación superior opcional */}
-        <nav style={{ background: '#4A066A', padding: '15px', color: '#fff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <nav
+          style={{
+            background: '#4A066A',
+            padding: '15px',
+            color: '#fff',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '1rem',
+          }}
+        >
           <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Sistema de Registro IP</h2>
-          <Link to="/registrar-obra" style={{ color: '#fff', textDecoration: 'none', fontWeight: 'bold' }}>
-            Registrar Obra (Práctica 3)
-          </Link>
+          <div style={{ display: 'flex', gap: '1.25rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <Link to="/galeria" style={{ color: '#fff', textDecoration: 'none', fontWeight: 'bold' }}>
+              Galería (Práctica 5)
+            </Link>
+            <Link to="/registrar-obra" style={{ color: '#fff', textDecoration: 'none', fontWeight: 'bold' }}>
+              Registrar Obra
+            </Link>
+            <Link to="/dashboard" style={{ color: '#fff', textDecoration: 'none', fontWeight: 'bold' }}>
+              Dashboard
+            </Link>
+          </div>
         </nav>
 
-        {/* Contenedor de vistas */}
         <div style={{ padding: '20px' }}>
           <Routes>
-            {/* Ruta para el Wizard de la Práctica 3 */}
+            <Route path="/" element={<Galeria />} />
+            <Route path="/galeria" element={<Galeria />} />
             <Route path="/registrar-obra" element={<RegistrarObra />} />
-            {/* Si quieres que sea la página principal, puedes usar path="/" */}
-            <Route path="/" element={<RegistrarObra />} />
+            <Route path="/dashboard" element={<Dashboard />} />
           </Routes>
         </div>
       </div>

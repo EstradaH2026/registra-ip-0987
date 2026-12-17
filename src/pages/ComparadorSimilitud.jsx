@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { obtenerEstiloSimilitud } from '../utils/nivelSimilitud';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 const API_URL = 'http://localhost:4000';
@@ -111,6 +110,8 @@ export default function ComparadorSimilitud() {
   const [similares, setSimilares] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const [reportandoFolio, setReportandoFolio] = useState('');
+  const [avisoReporte, setAvisoReporte] = useState(null);
 
   useEffect(() => {
     let activo = true;
@@ -118,6 +119,7 @@ export default function ComparadorSimilitud() {
     async function cargarSimilitudes() {
       setCargando(true);
       setError('');
+      setAvisoReporte(null);
       try {
         const res = await fetch(`${API_URL}/obras/${encodeURIComponent(folio)}/similares`);
         const data = await res.json();
@@ -153,16 +155,40 @@ export default function ComparadorSimilitud() {
     };
   }, [folio]);
 
-  function handleReportarPlagio(candidata, porcentajeSimilitud, coincidencias) {
-    navigate('/reportar-plagio', {
-      state: {
-        origen: 'practica-6-comparador',
-        obraOriginal: obraBase,
-        obraCoincidente: candidata,
-        porcentajeSimilitud,
-        coincidencias: coincidencias || [],
-      },
-    });
+  async function handleReportarPlagio(candidata, porcentajeSimilitud) {
+    if (!obraBase || !candidata) return;
+    setReportandoFolio(candidata.folio);
+    setAvisoReporte(null);
+
+    try {
+      const res = await fetch(`${API_URL}/casos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          folioObraOriginal: obraBase.folio,
+          folioObraSospechosa: candidata.folio,
+          porcentajeSimilitud,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'No se pudo registrar el caso de plagio.');
+      }
+
+      navigate('/casos', {
+        state: {
+          casoCreado: data.caso,
+        },
+      });
+    } catch (err) {
+      setAvisoReporte({
+        tipo: 'error',
+        texto: err.message || 'Error al reportar el caso.',
+      });
+    } finally {
+      setReportandoFolio('');
+    }
   }
 
   return (
@@ -186,23 +212,59 @@ export default function ComparadorSimilitud() {
           </p>
         </div>
 
-        <Link
-          to="/galeria"
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <Link
+            to="/casos"
+            style={{
+              background: '#F2D9FC',
+              color: '#4A066A',
+              padding: '0.6rem 1rem',
+              borderRadius: '6px',
+              textDecoration: 'none',
+              fontWeight: 'bold',
+              minHeight: '44px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              border: '1px solid #4A066A',
+            }}
+          >
+            Ver Tablero de Casos
+          </Link>
+
+          <Link
+            to="/galeria"
+            style={{
+              background: '#4A066A',
+              color: '#fff',
+              padding: '0.6rem 1rem',
+              borderRadius: '6px',
+              textDecoration: 'none',
+              fontWeight: 'bold',
+              minHeight: '44px',
+              display: 'inline-flex',
+              alignItems: 'center',
+            }}
+          >
+            ← Volver a la Galería
+          </Link>
+        </div>
+      </div>
+
+      {avisoReporte?.tipo === 'error' && (
+        <div
+          role="alert"
           style={{
-            background: '#4A066A',
-            color: '#fff',
-            padding: '0.6rem 1rem',
-            borderRadius: '6px',
-            textDecoration: 'none',
-            fontWeight: 'bold',
-            minHeight: '44px',
-            display: 'inline-flex',
-            alignItems: 'center',
+            background: '#fdecea',
+            color: '#b71c1c',
+            padding: '0.9rem 1rem',
+            borderRadius: '8px',
+            border: '1px solid #f5c6cb',
+            marginBottom: '1rem',
           }}
         >
-          ← Volver a la Galería
-        </Link>
-      </div>
+          {avisoReporte.texto}
+        </div>
+      )}
 
       {cargando && <p>Calculando similitud con otras obras...</p>}
 
@@ -238,6 +300,7 @@ export default function ComparadorSimilitud() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           {similares.map(({ obra: candidata, porcentajeSimilitud, coincidencias }) => {
             const estilo = obtenerEstiloSimilitud(porcentajeSimilitud);
+            const estaReportando = reportandoFolio === candidata.folio;
 
             return (
               <article
@@ -252,7 +315,6 @@ export default function ComparadorSimilitud() {
                   gap: '1rem',
                 }}
               >
-                {/* Medidor / barra de porcentaje y código de color */}
                 <div
                   style={{
                     background: estilo.fondoBadge,
@@ -277,9 +339,8 @@ export default function ComparadorSimilitud() {
                     {estilo.requiereReporte && (
                       <button
                         type="button"
-                        onClick={() =>
-                          handleReportarPlagio(candidata, porcentajeSimilitud, coincidencias)
-                        }
+                        disabled={estaReportando}
+                        onClick={() => handleReportarPlagio(candidata, porcentajeSimilitud)}
                         style={{
                           background: '#c62828',
                           color: '#fff',
@@ -287,16 +348,15 @@ export default function ComparadorSimilitud() {
                           borderRadius: '6px',
                           padding: '0.55rem 1rem',
                           fontWeight: 'bold',
-                          cursor: 'pointer',
+                          cursor: estaReportando ? 'not-allowed' : 'pointer',
                           minHeight: '44px',
                         }}
                       >
-                        Reportar como plagio
+                        {estaReportando ? 'Reportando...' : 'Reportar como plagio'}
                       </button>
                     )}
                   </div>
 
-                  {/* Barra de progreso */}
                   <div
                     style={{
                       width: '100%',
@@ -323,7 +383,6 @@ export default function ComparadorSimilitud() {
                   )}
                 </div>
 
-                {/* Dos tarjetas lado a lado: obra original vs coincidencia */}
                 <div
                   style={{
                     display: 'grid',

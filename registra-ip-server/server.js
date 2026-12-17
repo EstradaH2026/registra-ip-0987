@@ -34,6 +34,64 @@ function obtenerSiguienteFolio() {
 
 let contadorFolio = obtenerSiguienteFolio();
 
+function leerTodasLasObras() {
+  const archivos = fs.readdirSync(obrasDir);
+  return archivos
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => {
+      const contenido = fs.readFileSync(path.join(obrasDir, file), 'utf8');
+      return JSON.parse(contenido);
+    });
+}
+
+/**
+ * SIMULACIÓN EDUCATIVA:
+ * Este cálculo de similitud es una aproximación didáctica basada en coincidencia
+ * léxica (palabras clave en común entre título y descripción sobre el total de
+ * palabras únicas). NO es un algoritmo profesional ni forense de detección de
+ * plagio o similitud semántica.
+ */
+function normalizarPalabras(texto = '') {
+  const limpias = String(texto)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 2);
+
+  return new Set(limpias);
+}
+
+function compararTextos(a, b) {
+  const textoA = `${a?.titulo || ''} ${a?.descripcion || ''}`.trim();
+  const textoB = `${b?.titulo || ''} ${b?.descripcion || ''}`.trim();
+
+  const palabrasA = normalizarPalabras(textoA);
+  const palabrasB = normalizarPalabras(textoB);
+
+  const union = new Set([...palabrasA, ...palabrasB]);
+  if (union.size === 0) {
+    return {
+      porcentaje: 0,
+      coincidencias: [],
+      palabrasEnComun: 0,
+      totalPalabrasUnicas: 0,
+    };
+  }
+
+  const coincidencias = [...palabrasA].filter((palabra) => palabrasB.has(palabra));
+  const porcentaje = Math.round((coincidencias.length / union.size) * 100);
+
+  return {
+    porcentaje,
+    coincidencias,
+    palabrasEnComun: coincidencias.length,
+    totalPalabrasUnicas: union.size,
+  };
+}
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadsDir);
@@ -89,18 +147,46 @@ app.post('/obras', upload.single('archivo'), (req, res) => {
 
 app.get('/obras', (req, res) => {
   try {
-    const archivos = fs.readdirSync(obrasDir);
-    const obras = archivos
-      .filter((file) => file.endsWith('.json'))
-      .map((file) => {
-        const contenido = fs.readFileSync(path.join(obrasDir, file), 'utf8');
-        return JSON.parse(contenido);
-      });
-
+    const obras = leerTodasLasObras();
     res.json(obras);
   } catch (error) {
     console.error(error);
     res.status(500).json({ error: 'Error al obtener la lista de obras.' });
+  }
+});
+
+app.get('/obras/:folio/similares', (req, res) => {
+  try {
+    const { folio } = req.params;
+    const obras = leerTodasLasObras();
+
+    const obraBase = obras.find((o) => String(o.folio).toLowerCase() === String(folio).toLowerCase());
+    if (!obraBase) {
+      return res.status(404).json({ error: `No se encontró la obra con folio ${folio}.` });
+    }
+
+    const similares = obras
+      .filter((o) => String(o.folio).toLowerCase() !== String(folio).toLowerCase())
+      .map((candidata) => {
+        const resultado = compararTextos(obraBase, candidata);
+        return {
+          obra: candidata,
+          porcentajeSimilitud: resultado.porcentaje,
+          coincidencias: resultado.coincidencias,
+          palabrasEnComun: resultado.palabrasEnComun,
+          totalPalabrasUnicas: resultado.totalPalabrasUnicas,
+        };
+      })
+      .sort((a, b) => b.porcentajeSimilitud - a.porcentajeSimilitud)
+      .slice(0, 3);
+
+    res.json({
+      obraBase,
+      similares,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Error al calcular las obras similares.' });
   }
 });
 
